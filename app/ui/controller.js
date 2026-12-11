@@ -2,6 +2,7 @@ import { setText } from "../core/dom.js";
 import { Bench } from "../layout/viewport.js";
 import { LayoutMonitor } from "../measure/monitor.js";
 import { Workspace } from "../model/workspace.js";
+import { DragTrail } from "../trials/drag-trail.js";
 import { findProtocol, replayProtocol } from "../trials/protocol.js";
 import { TrialRunner } from "../trials/runner.js";
 import { TrialHistory } from "../trials/history.js";
@@ -33,11 +34,23 @@ export class Desk {
       this.trials.advance(step, index));
     this.proof = null;
     this.trialId = "width";
+    this.trail = new DragTrail();
 
     root.addEventListener("click", event => this.handleClick(event));
     root.addEventListener("input", event => {
-      if (event.target.type === "range") this.applyField(event.target);
+      if (event.target.type === "range") {
+        if (event.target.dataset.field === "width") this.trail.track(event.target.value);
+        this.applyField(event.target);
+      }
     });
+    root.addEventListener("pointerdown", event => {
+      if (event.target.matches('input[data-field="width"]')) this.trail.begin(event.target.value);
+    });
+    const finishDrag = () => {
+      if (this.trail.end()) this.syncControls();
+    };
+    window.addEventListener("pointerup", finishDrag);
+    window.addEventListener("pointercancel", finishDrag);
     root.addEventListener("change", event => {
       if (event.target.tagName === "SELECT") this.applyField(event.target);
     });
@@ -50,9 +63,13 @@ export class Desk {
     this.trials.update(this.history, this.workspace.settings.sheet, this.trialId, this.runner.running);
   }
 
+  syncControls(running = this.runner.running) {
+    this.controls.update(this.workspace, running, this.trail.recorded);
+  }
+
   render() {
     const frame = this.bench.sync(this.workspace);
-    this.controls.update(this.workspace, this.runner.running);
+    this.syncControls();
     this.monitor.attach(frame, this.bench.stageHost);
     this.monitor.queue("work");
     if (this.proof && !this.proof.element.hidden && !this.runner.running) {
@@ -101,7 +118,7 @@ export class Desk {
     this.trials.showSteps([]);
     setText(this.trials.progress, "正在运行");
     const pending = this.runner.run(protocol);
-    this.controls.update(this.workspace, true);
+    this.syncControls(true);
     const result = await pending;
     if (result) {
       this.history.store(result);
@@ -109,7 +126,7 @@ export class Desk {
     }
     this.shell.showActivity(this.workspace, result ? "已记录步进" : "已中止步进");
     setText(this.trials.progress, result ? `已完成 ${result.steps.length} 步` : "已中止");
-    this.controls.update(this.workspace, false);
+    this.syncControls(false);
     this.refreshTrials();
     this.render();
   }
@@ -156,7 +173,7 @@ export class Desk {
         this.runTrial(findProtocol(this.trialId));
         break;
       case "replay":
-        this.runTrial(replayProtocol());
+        if (this.trail.recorded) this.runTrial(replayProtocol(this.trail.points));
         break;
       case "cancel":
         this.runner.cancel();

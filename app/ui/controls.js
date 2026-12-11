@@ -76,7 +76,7 @@ export class Controls {
     ]);
   }
 
-  update({ settings, selection }, running) {
+  update({ settings, selection }, running, canReplay) {
     this.sheet.input.value = settings.sheet;
     this.region.input.value = selection;
     for (const [key, field] of Object.entries(this.selects)) field.input.value = settings[key];
@@ -95,7 +95,8 @@ export class Controls {
     this.element.querySelector('[data-action="proof"]').disabled = running;
     this.protocol.input.disabled = running;
     this.run.disabled = running;
-    this.replay.disabled = running;
+    this.replay.disabled = running || !canReplay;
+    this.replay.title = canReplay ? "按最近拖动的折返点逐步复走" : "先拖动外框宽滑块留下折返点";
     this.cancel.hidden = !running;
   }
 }

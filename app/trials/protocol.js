@@ -27,6 +27,9 @@ export function findProtocol(id) {
 }
 
 export function prepareSteps(protocol, settings) {
+  if (protocol.steps) {
+    return protocol.steps.map(value => clamp(value, rangeFields[protocol.range]));
+  }
   const initial = settings[protocol.range];
   return protocol.offsets.map(offset => clamp(initial + offset, rangeFields[protocol.range]));
 }
@@ -45,11 +48,11 @@ export function summarizeSteps(steps) {
   };
 }
 
-export function replayProtocol() {
+export function replayProtocol(points) {
   return {
     id: "replay",
     label: "宽度复走",
     range: "width",
-    offsets: [-80, -40, 0, 40, 0]
+    steps: [...points]
   };
 }

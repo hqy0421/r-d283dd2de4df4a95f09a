@@ -6,7 +6,8 @@ import { Workspace } from "../app/model/workspace.js";
 import { changedBoxes, relativeIntersection } from "../app/measure/geometry.js";
 import { fitPaper, paperFor, proofGroups } from "../app/proof/paper.js";
 import { assessTrial, compareTrials } from "../app/trials/comparison.js";
-import { prepareSteps, findProtocol, summarizeSteps } from "../app/trials/protocol.js";
+import { DragTrail } from "../app/trials/drag-trail.js";
+import { prepareSteps, findProtocol, replayProtocol, summarizeSteps } from "../app/trials/protocol.js";
 import { createTrialRecord, impactByRegion } from "../app/trials/records.js";
 
 test("workspace applies field bounds and keeps paper through a reset", () => {
@@ -34,6 +35,36 @@ test("a signed snapshot retains its issued title and settings", () => {
 test("bounded drawing script preserves request order and repeated widths", () => {
   const widths = prepareSteps(findProtocol("drawing"), { drawing: 725 });
   assert.deepEqual(widths, [725, 740, 740, 693, 740, 725]);
+});
+
+test("a completed drag keeps turning points in arrival order, repeats included", () => {
+  const trail = new DragTrail();
+  assert.equal(trail.recorded, false);
+  trail.begin(940);
+  for (const value of [900, 860, 820, 880, 940, 980, 960, 940]) trail.track(value);
+  assert.equal(trail.end(), true);
+  assert.deepEqual(trail.points, [940, 820, 980, 940]);
+  assert.equal(trail.recorded, true);
+});
+
+test("a drag without movement never replaces the recorded trail", () => {
+  const trail = new DragTrail();
+  trail.begin(940);
+  trail.track(820);
+  trail.end();
+  assert.deepEqual(trail.points, [940, 820]);
+  trail.begin(700);
+  assert.equal(trail.dragging, true);
+  trail.end();
+  assert.deepEqual(trail.points, [940, 820]);
+  assert.equal(trail.end(), false);
+});
+
+test("replay protocol walks recorded points as clamped absolute widths", () => {
+  const protocol = replayProtocol([940, 820, 980, 940]);
+  assert.equal(protocol.range, "width");
+  assert.deepEqual(prepareSteps(protocol, { width: 700 }), [940, 820, 980, 940]);
+  assert.deepEqual(prepareSteps(replayProtocol([100, 9000]), { width: 700 }), [440, 1120]);
 });
 
 test("sample aggregation keeps independently measured cost fields", () => {
